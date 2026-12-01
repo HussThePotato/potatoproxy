@@ -1,0 +1,8 @@
+{
+  "name": "proxy-browser",
+  "version": "1.0.0",
+  "description": "Self-hosted web proxy browser",
+  "main": "proxy-browser.js",
+  "scripts": { "start": "node proxy-browser.js" },
+  "engines": { "node": ">=18.14" }
+}
