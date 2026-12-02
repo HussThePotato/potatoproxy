@@ -30,12 +30,17 @@ const rwCss = (css, base) => css
   .replace(/@import\s+(['"])(.*?)\1/gi, (m, q, u) => '@import ' + q + rw(u, base) + q);
 
 // Injected into every page: routes fetch/XHR/history/window.open through the proxy.
-const INJECT = String.raw`<script>(function(){
-var R=function(){return location.href.slice(location.origin.length+7)};
+const INJECT = O => String.raw`<script>(function(){
+var O=${JSON.stringify(O)};
+var R=function(){return O+location.pathname+location.search+location.hash};
+var V=function(u){try{var a=new URL(String(u),R());return a.origin===O?a.pathname+a.search+a.hash:u}catch(e){return u}};
+var rs=history.replaceState.bind(history);
+if(location.pathname.indexOf('/proxy/')===0)rs(history.state,'',(location.pathname.replace(/^\/proxy\/https?:\/\/[^\/]+/i,'')||'/')+location.search+location.hash);
+window.__pbO=O;if(window.parent===window.top)document.cookie='pb_site='+encodeURIComponent(O)+'; path=/; SameSite=Lax';
 var P=function(u){try{u=String(u);if(/^(data:|blob:|javascript:|#)/.test(u)||u.indexOf('/proxy/')===0)return u;var a=new URL(u,R());return /^https?:/.test(a.protocol)?'/proxy/'+a.href:u}catch(e){return u}};
 var f=window.fetch;window.fetch=function(i,o){return f.call(this,(i instanceof Request)?new Request(P(i.url),i):P(i),o)};
 var x=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){arguments[1]=P(u);return x.apply(this,arguments)};
-['pushState','replaceState'].forEach(function(k){var o=history[k];history[k]=function(s,t,u){return o.call(this,s,t,u==null?u:P(u))}});
+['pushState','replaceState'].forEach(function(k){var o=history[k];history[k]=function(s,t,u){return o.call(this,s,t,u==null?u:V(u))}});
 var w=window.open;window.open=function(u){arguments[0]=P(u||'');return w.apply(this,arguments)};
 try{navigator.serviceWorker.register=function(){return new Promise(function(){})}}catch(e){}
 })()</script>`;
@@ -50,7 +55,8 @@ const rwHtml = (h, base) => {
       return [rw(u, base), ...r].join(' ');
     }).join(', ') + q)
     .replace(/(<style\b[^>]*>)([\s\S]*?)(<\/style>)/gi, (m, a, c, b) => a + rwCss(c, base) + b);
-  return /<head\b/i.test(h) ? h.replace(/<head\b[^>]*>/i, m => m + INJECT) : INJECT + h;
+  const I = INJECT(new URL(base).origin);
+  return /<head\b/i.test(h) ? h.replace(/<head\b[^>]*>/i, m => m + I) : I + h;
 };
 
 // ---------- Access control (active only when PASSWORD is set) ----------
@@ -109,7 +115,11 @@ http.createServer(async (req, res) => {
   if (!url.startsWith('/proxy/')) {
     // Root-relative requests made by proxied pages: send them back to the right site.
     const m = (req.headers.referer || '').match(/\/proxy\/(https?:\/\/[^/?#]+)/);
-    if (m) { res.writeHead(307, { location: '/proxy/' + m[1] + url }); return res.end(); }
+    let site = m ? m[1] : '';
+    try { site = site || decodeURIComponent(cookiesOf(req).pb_site || ''); } catch {}
+    if (site && !(url === '/' && req.headers['sec-fetch-dest'] === 'document')) {
+      res.writeHead(307, { location: '/proxy/' + site + url }); return res.end();
+    }
     if (url === '/') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(UI); }
     res.writeHead(404); return res.end('Not found');
   }
@@ -231,7 +241,7 @@ else if(!/\s/.test(s)&&/^(localhost|[\w-]+(\.[\w-]+)+)(:\d+)?(\/|$|\?)/.test(s))
 else u='https://html.duckduckgo.com/html/?q='+encodeURIComponent(s);
 try{return new URL(u).href}catch(e){return u}}
 function go(s){var u=norm(s);if(!u)return;home.hidden=true;bar.style.width='30%';a.value=u;v.src='/proxy/'+u}
-function cur(){try{var l=v.contentWindow.location;return l.pathname.indexOf('/proxy/')===0?l.href.slice(l.origin.length+7):''}catch(e){return''}}
+function cur(){try{var w=v.contentWindow,l=w.location;if(w.__pbO)return w.__pbO+l.pathname+l.search+l.hash;return l.pathname.indexOf('/proxy/')===0?l.href.slice(l.origin.length+7):''}catch(e){return''}}
 function sync(){var u=cur();if(u&&document.activeElement!==a)a.value=u;try{var t=v.contentDocument.title;document.title=(t?t+' - ':'')+'Proxy Browser'}catch(e){}}
 $('#f').onsubmit=function(e){e.preventDefault();go(a.value)};
 v.onload=function(){bar.style.width='100%';setTimeout(function(){bar.style.width='0'},300);sync()};
