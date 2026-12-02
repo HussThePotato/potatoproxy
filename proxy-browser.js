@@ -45,14 +45,26 @@ var w=window.open;window.open=function(u){arguments[0]=P(u||'');return w.apply(t
 try{delete Navigator.prototype.serviceWorker}catch(e){}
 })()</script>`;
 
+// Links to the page's own site stay as written (the site's code expects those exact values);
+// only other sites go through /proxy/.
+const rwAttr = (u, base) => {
+  try {
+    const s = u.trim();
+    if (!s || SKIP.test(s)) return u;
+    const a = new URL(s.replace(/&amp;/g, '&'), base);
+    if (a.origin !== new URL(base).origin) return rw(u, base);
+    return /^(https?:)?\/\//i.test(s) ? a.pathname + a.search + a.hash : u;
+  } catch { return u; }
+};
+
 const rwHtml = (h, base) => {
   h = h
     .replace(/<base\b[^>]*>/gi, '')
     .replace(/\s(?:integrity|nonce)=(["']).*?\1/gi, '')
-    .replace(/(\s(?:href|src|action|poster|formaction|data-src)=)(["'])(.*?)\2/gi, (m, p, q, u) => p + q + rw(u, base) + q)
+    .replace(/(\s(?:href|src|action|poster|formaction|data-src)=)(["'])(.*?)\2/gi, (m, p, q, u) => p + q + rwAttr(u, base) + q)
     .replace(/(\ssrcset=)(["'])(.*?)\2/gi, (m, p, q, s) => p + q + s.split(',').map(x => {
       const [u, ...r] = x.trim().split(/\s+/);
-      return [rw(u, base), ...r].join(' ');
+      return [rwAttr(u, base), ...r].join(' ');
     }).join(', ') + q)
     .replace(/(<style\b[^>]*>)([\s\S]*?)(<\/style>)/gi, (m, a, c, b) => a + rwCss(c, base) + b);
   const I = INJECT(new URL(base).origin);
@@ -168,6 +180,8 @@ http.createServer(async (req, res) => {
     const type = r.headers.get('content-type') || '';
     if (req.method !== 'HEAD' && /text\/html/i.test(type)) {
       out['content-type'] = 'text/html; charset=utf-8';
+      if (/^(document|iframe)$/.test(req.headers['sec-fetch-dest'] || 'document'))
+        out['set-cookie'] = 'pb_site=' + encodeURIComponent(t.origin) + '; Path=/; SameSite=Lax';
       res.writeHead(r.status, out);
       return res.end(rwHtml(await r.text(), t.href));
     }
