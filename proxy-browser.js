@@ -42,7 +42,7 @@ var f=window.fetch;window.fetch=function(i,o){return f.call(this,(i instanceof R
 var x=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){arguments[1]=P(u);return x.apply(this,arguments)};
 ['pushState','replaceState'].forEach(function(k){var o=history[k];history[k]=function(s,t,u){return o.call(this,s,t,u==null?u:V(u))}});
 var w=window.open;window.open=function(u){arguments[0]=P(u||'');return w.apply(this,arguments)};
-try{navigator.serviceWorker.register=function(){return new Promise(function(){})}}catch(e){}
+try{delete Navigator.prototype.serviceWorker}catch(e){}
 })()</script>`;
 
 const rwHtml = (h, base) => {
